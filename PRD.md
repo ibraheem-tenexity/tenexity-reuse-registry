@@ -1,468 +1,195 @@
-# PRD — Reuse Registry
+# Tenexity Reuse Registry — Product Requirements Document
 
-> Stage-1 Product Requirements Document for **Reuse Registry**, an internal developer portal
-> focused on software reuse. Owner: HORIZON (PM lead). Date: 2026-06-12.
-> Source inputs: `BRIEF.md`, `research/horizon-context.md`, `research/vanguard-market.md`,
-> `research/archivist-reuse-scan.md`, `research/chroma-ux.md`, `research/designer-visual.md`,
-> and the `tenexity-design` canon.
-> Repo: `https://github.com/ibraheem-tenexity/tenexity-reuse-registry`
+_Stage-1 PRD · Author: HORIZON (PM lead) · Date: 2026-06-12_
 
 ---
 
-## 1. Product thesis
+## 1. Product Thesis
 
-**Reuse Registry is the reuse-decision layer for engineering orgs.** It is a searchable catalog
-where teams register the components, services, libraries, and templates they own, and where any
-engineer can search **before building** to discover what already exists — and, critically, get a
-clear **fork / extend / build-new** recommendation with the owning team, maturity, and docs
-attached.
+The Tenexity Reuse Registry is an internal developer portal — a reuse-first software registry where teams **register, discover, and reuse** software assets (components, libraries, templates, services, infra modules), with a built-in AI agent ("Scout") that flags likely duplicates at registration time and recommends existing, trustworthy assets before a team writes new code. Every surface is organized around one loop: **Register → Score health → AI Recommend → Track adoption.** The north star is a measurable **reuse rate** — the share of new projects adopting at least one registered asset — and the hours of duplicate builds avoided.
 
-Engineering orgs repeatedly rebuild the same capabilities (auth, notifications, payments, data
-pipelines, feature flags) because prior work is **invisible**: good components are buried in
-unsearchable repos, ownership is unknown, and the knowledge lives in people's heads, stale wikis,
-and Slack threads that don't survive reorgs. Reuse Registry replaces that with a searchable,
-trust-annotated catalog you consult **before building**.
-
-**Why it is differentiated — reuse-decision-first, not ops/scorecard.** Every incumbent internal
-developer portal (Backstage, Port, Cortex, OpsLevel, Roadie, Atlassian Compass) ships a *catalog
-of services you operate*, optimized for ownership, maturity/scorecard governance, and self-service
-provisioning. **None of them frames the catalog around an explicit reuse decision.** They show you
-*what exists*; they never tell you *what to do about it*. Reuse Registry turns the catalog into a
-single actionable verdict — **fork it, extend it, or build new** — as the first-class output of
-every search. That verdict (the `ReuseVerdict` / `reuse-recommendation` primitive) has no incumbent
-equivalent and is the product. We are **narrow on purpose**: not an IDP, not a provisioning
-platform, not a scorecard engine.
+Why now: organizations of 200–2,000 engineers across 15–80 teams predictably hit a wall where the same auth middleware, notification service, or Terraform VPC module is rebuilt four to eight times before anyone notices — maintenance diverges, security patches don't propagate, onboarding slows. The trigger is usually a post-mortem ("we shipped three implementations of X") or an exec mandate to move to platform engineering. The market opening is sharp: every incumbent portal (Backstage, Cortex, OpsLevel, Port, Roadie, Bit.dev) starts from *catalog completeness* and treats reuse as an emergent side-effect — none ships a first-class "you're about to build something that already exists" workflow backed by an AI recommendation engine and adoption-rate metrics. AI-assisted search and classification now make a lightweight, opinionated registry feasible without a dedicated curation army.
 
 ---
 
-## 2. Users & jobs-to-be-done
+## 2. Users & Jobs-to-be-Done
 
-Three personas, each mapping to one core surface.
-
-| Persona | Role | Top goal | Top frustration |
-|---|---|---|---|
-| **IC engineer** (the searcher) | Building a new capability | Answer "is there already an X?" in under a minute and get a clear reuse recommendation. | Spends days reinventing something that already existed but was undiscoverable; can't tell what's trustworthy. |
-| **Tech lead / staff eng** (the curator/owner) | Owns reusable assets | Register and curate the team's reusable assets so they're found and reused. | Fields repeated questions and sees duplicate builds because their good work is invisible; registration feels like uncompensated overhead. |
-| **Platform / eng leadership** (the measurer) | Runs the reuse program | Measure reuse, spot duplication hotspots, drive a culture of reuse across the org. | No visibility into how much is being rebuilt; can't quantify waste or prove the program works. |
-
-**Jobs-to-be-done:**
-
-- **When I** start a new piece of work, **I want to** quickly find out whether a component,
-  service, or template already exists for it, **so I can** reuse instead of rebuild.
-- **When I** find an existing asset, **I want to** see who owns it, how mature it is, and whether
-  to fork / extend / build-new, **so I can** make a safe dependency decision fast.
-- **When I** own reusable assets, **I want to** register and curate them with clear docs and
-  ownership, **so I can** reduce duplicate work, support load, and one-off questions.
-- **When I** lead engineering, **I want to** measure reuse and spot duplication, **so I can**
-  quantify waste avoided and prove the reuse program works.
-
----
-
-## 3. User journeys
-
-Three journeys, mapped to the four routes. The Stage-3 Playwright gate verifies the **PRIMARY
-happy-flow** (Journey A) against the concrete selectors called out below.
-
-### Journey A — IC engineer: "Is there already an X?" → reuse verdict  *(PRIMARY)*
-Archetype: Catalog + Worklist → Record Detail + Decision Tree.
-
-1. Lands on `/` (catalog search worklist).
-2. Types the capability ("notifications") into the search box.
-3. Results render as ranked asset cards (name, owning team, type, maturity badge, reuse-fit hint).
-4. Clicks the top result card → navigates to `/asset/[id]`.
-5. Reads the detail: name, owning team, maturity badge, docs/repo links, usage signals, and the
-   explicit **fork / extend / build-new recommendation** with its "why this verdict" reasoning.
-6. Clicks through to repo/docs, or copies the decision into a design doc.
-
-**Outcome:** a trustworthy, attributed reuse verdict in < 2 min; the engineer reuses instead of
-rebuilding.
-
-#### PRIMARY happy-flow click-path *(Stage-3 gate contract — build to these selectors exactly)*
-
-1. **Visit `/`.** Assert the catalog search surface renders with a searchbox
-   (`role=searchbox`, accessible name / placeholder **"Search reusable assets"**) and the
-   **"Register asset"** action in the header.
-2. **Type `notifications`** into the searchbox (`role=searchbox`, placeholder "Search reusable assets").
-3. **Wait for results.** Assert at least one result card appears (`data-testid="asset-card"`) and a
-   result count is shown. The first card displays an asset **name**, a **type** (`CategoryLabel`),
-   an **owning team**, and a **maturity badge** (`StatusPill`).
-4. **Click the first result card** (`data-testid="asset-card"`, first match) → navigation to a
-   detail route matching **`/asset/[id]`** (e.g. `/asset/notifications-service`).
-5. **On `/asset/[id]`, assert the detail page shows:**
-   - the **asset name** as the page `<h1>`,
-   - the **owning team** (e.g. "Platform Team"),
-   - the **maturity badge** (`StatusPill`, e.g. "Production"),
-   - a **docs link** and a **repo link**,
-   - and the **fork / extend / build-new recommendation** card
-     (`data-testid="reuse-recommendation"`) whose text contains one of **"Fork"**, **"Extend"**, or
-     **"Build new"** (the verdict), plus a short reasoning line.
-6. **Assert the recommendation verdict is present and non-empty** — the search ended in an explicit
-   reuse decision. This is the gate's key assertion.
-
-**One-line happy-flow:** Visit `/` → type "notifications" in the **searchbox** ("Search reusable
-assets") → click the first **`asset-card`** → land on `/asset/[id]` → assert name + owning team +
-maturity `StatusPill` + **fork/extend/build-new** `reuse-recommendation`.
-
-**Stable selector contract:**
-
-| Element | Selector / label |
+| Persona | Job-to-be-Done |
 |---|---|
-| Search input | `role=searchbox`, placeholder/aria-label **"Search reusable assets"** |
-| Register CTA | text **"Register asset"** |
-| Result card | `data-testid="asset-card"` |
-| Maturity badge | `StatusPill` (text-labelled, e.g. "Production") |
-| Detail heading | `<h1>` = asset name |
-| Reuse verdict | `data-testid="reuse-recommendation"` containing "Fork" / "Extend" / "Build new" |
-
-### Journey B — Tech lead / staff eng: register a reusable asset
-Archetype: Record Editor + Field Mapper.
-
-1. From `/` clicks **"Register asset"** (header primary action) → `/register`.
-2. Fills the form: asset name, type (component / service / library / template), owning team, repo
-   URL, docs URL, maturity (experimental / beta / production / deprecated), description, tags.
-3. (Optional) pastes a repo URL to lightly pre-fill metadata (name, description, owner hint).
-4. Sees inline validation (required: name, type, owner, maturity, repo) and a live preview card.
-5. Clicks **"Register asset"** (submit) → success state → redirected to the new `/asset/[id]`.
-
-**Outcome:** a new, owner-attributed, maturity-rated entry that immediately appears in search.
-
-### Journey C — Eng leadership / platform: view the reuse dashboard
-Archetype: Dashboard + Scorecard + Cohort.
-
-1. From the nav clicks **"Dashboard"** → `/dashboard`.
-2. Reads the pulse strip: total assets, reuse events, duplication candidates, catalog coverage %.
-3. Reviews the **most-reused assets** table and the **duplication candidates** panel.
-4. Clicks a metric or row → drills into the filtered catalog (`/?filter=…`) or an asset detail.
-
-**Outcome:** a quantified org-level reuse / ROI picture and a worklist of duplication to address.
+| **Asset Consumer** (feature/product engineer) | "When I'm about to build a new service or component, help me find an existing, trustworthy asset I can adopt instead — before I write a line of code — and let me judge its health, ownership, and adoption status in under two minutes." |
+| **Asset Owner** (platform/library team member) | "When I own a shared asset, help me publish it once and make it discoverable and easy to adopt, so I'm not fielding Slack DMs all day, and give me visibility into who's using which version." |
+| **Platform / DevEx Admin** | "When I govern the catalog, help me enforce metadata standards, retire stale assets, and surface duplication automatically — because manual curation does not scale." |
+| **Eng Leader / VP Eng** | "When I justify platform investment, give me concrete data on how much duplication exists and how often reuse decisions happen, so I can demonstrate reuse ROI and reduced delivery risk." |
 
 ---
 
-## 4. Competitor landscape
+## 3. User Journeys
 
-The market is the **Internal Developer Portal (IDP) / service-catalog** category. Every player
-below maintains a software catalog. **None frames the catalog around an explicit reuse decision** —
-they are built for operations, ownership, and standards/maturity governance of services you already
-run, not for "should I build this, or reuse something that exists?". That framing gap is the
-opportunity. All URLs verified 2026-06-12.
+**Journey A — Consumer finds and adopts a reusable auth component.** Maya, a backend engineer starting a new service, suspects an internal auth library already exists. She opens the Registry, lands on the **Reuse Dashboard**, and reads Scout's daily brief ("3 new assets published this week, including an OAuth2 token-exchange library adopted by 4 teams"). She clicks **Browse Catalog**, types `auth`, and the **Catalog** returns six cards ranked by reuse score. She filters to `type: library`, clicks the top result `@tenexity/oauth2-client`, reads the health summary on **Asset Detail** (published 3d ago, 98% test coverage, zero open critical issues), reviews the co-pilot's adoption recommendation, and clicks **Reuse this asset**. A confirmation drawer shows the install command, docs links, and a pre-filled Jira ticket. She confirms; the asset is logged as adopted under her team.
 
-### Backstage — https://backstage.io
-- **What it does:** Open-source framework (originally Spotify, now a CNCF incubating project) for
-  building internal developer portals. Flagship feature is the **Software Catalog**
-  (https://backstage.io/docs/features/software-catalog/), source on GitHub
-  (https://github.com/backstage/backstage).
-- **Key features:** Software Catalog (services, APIs, libraries, resources via `catalog-info.yaml`
-  in source control), Software Templates / Scaffolder, TechDocs, Kubernetes plugin, search &
-  filtering, ownership tracking, large plugin ecosystem.
-- **Reuse-decision GAP:** A framework, not a product — heavy to stand up (commonly 6+ months). The
-  catalog answers "what do we own / who owns it" but offers **no fork/extend/build-new guidance**.
-  Registration is YAML-in-repo, which raises friction for non-platform teams.
+**Journey B — Owner registers a new shared component.** Priya has extracted a date-range picker used across three products. She clicks **Publish Asset** and walks the 3-step wizard: (1) metadata — name, description, category, tags; (2) source — repo URL, package name, version, CI badge; (3) ownership — maintainer, SLA tier, deprecation policy. The agent pre-fills inferred fields (language, license, latest semver). She submits; the asset enters **Pending Review**. When an admin approves, Priya gets an in-app notification and the asset goes live.
 
-### Port — https://port.io
-- **What it does:** SaaS internal developer portal (now positioned as an "Agentic SDLC platform")
-  built around a flexible, general-purpose software catalog with self-service actions and automation.
-- **Key features:** Customizable software catalog / data model ("Context Lake"), maturity & quality
-  scorecards, developer self-service actions, workflow orchestration, live integrations (K8s,
-  Terraform, GitHub, Jenkins), AI agents and governance.
-- **Reuse-decision GAP:** Extremely configurable but **complex** — you model your own catalog; there
-  is no opinionated reuse workflow out of the box. Oriented toward platform engineering /
-  self-service provisioning, not the IC engineer's pre-build "does this already exist?" question.
+**Journey C — Admin reviews a flagged duplicate.** Tariq, a DevEx Admin, opens the **Duplicate-Review Queue**. Scout has flagged `date-picker-v2` and `@tenexity/date-range` as 87% similar. The queue shows a side-by-side diff with confidence chips and a merge recommendation. Tariq opens both Asset Detail screens, agrees, and clicks **Merge & Deprecate**. The older asset is marked deprecated with a redirect pointer; both owners are notified via the collaboration thread.
 
-### Cortex — https://cortex.io
-- **What it does:** Commercial "Engineering Operations Platform" centered on a **service catalog +
-  scorecards** for operational maturity and production readiness.
-- **Key features:** Service catalog aggregating 50+ tool integrations, Scorecards (production
-  readiness, security/compliance, AI-adoption), production-readiness checks, self-service
-  scaffolding, workflows, engineering metrics.
-- **Reuse-decision GAP:** Strongly **governance/maturity-scoring** oriented (grading services you
-  run). Reuse-before-build is not a first-class concept; the unit of value is an operational
-  service, not a reusable asset you might fork or extend.
-
-### OpsLevel — https://opslevel.com
-- **What it does:** SaaS internal developer portal emphasizing **automated catalog maintenance** and
-  maturity scorecards; markets fast time-to-value (~30–45 days vs 6+ months for heavier tools).
-- **Key features:** AI-powered software-catalog auto-detection (services, ownership, docs), maturity
-  scorecards + automated checks + campaigns, self-service actions and service templates, 50+
-  integrations (GitHub, Kubernetes, AWS, PagerDuty, Slack).
-- **Reuse-decision GAP:** Lower-friction catalog upkeep is a genuine strength, but the product's
-  purpose is **standards enforcement and service health**, not reuse discovery. No
-  fork/extend/build recommendation.
-
-### Roadie — https://roadie.io
-- **What it does:** Commercial managed platform built on Backstage ("Backstage-as-a-service"; now
-  also positioning as the engineering context layer for AI agents).
-- **Key features:** Hosted Backstage software catalog without the ops burden, context graph linking
-  services/teams/APIs/incidents, live integrations (Kubernetes, Prometheus, GitHub, PagerDuty,
-  LaunchDarkly), MCP/API access for agents plus human dashboards.
-- **Reuse-decision GAP:** Inherits Backstage's **catalog model and its blind spots** — great for
-  hosting a Backstage catalog, but the same reuse-decision gap applies. Differentiation is "managed
-  Backstage," not reuse.
-
-### Atlassian Compass — https://www.atlassian.com/software/compass
-- **What it does:** Atlassian's internal developer platform with a **component catalog** and health
-  scorecards, best for teams already in the Atlassian ecosystem (Jira/Confluence/Bitbucket).
-- **Key features:** Component catalog (repos, libraries, APIs centralized), custom security & health
-  scorecards, DORA metrics, team/DevEx dashboards, extensibility/integrations. (Atlassian removed
-  Templates from Compass on 2025-12-01.)
-- **Reuse-decision GAP:** Catalog + scorecards again; reuse is implicit at best. Value is tied to
-  Atlassian ecosystem lock-in, not to an opinionated reuse recommendation.
-
-**Honorable mentions (also real):** Humanitec (https://humanitec.com, platform orchestrator),
-Configure8, Rely.io — all infra/platform-orchestration leaning, none reuse-decision-first.
-
-**Additional sources:** Northflank, "Top 5 Backstage alternatives"
-(https://northflank.com/blog/backstage-alternatives); Port, "Top Backstage Alternatives"
-(https://www.port.io/blog/top-backstage-alternatives).
-
-**Landscape takeaway:** every incumbent catalogs services you operate, optimized for ownership +
-maturity/scorecard governance + self-service provisioning. The recurring, unfilled gap: **none
-turns the catalog into a reuse decision.** That is precisely Reuse Registry's job-to-be-done.
+**Journey D — Eng Leader reviews reuse ROI.** Kenji, an Engineering Director, opens the **Reuse Dashboard** weekly and reads the pulse strip: 142 total assets, 38 adopted this quarter, ~1,200 engineer-hours saved. He clicks **View Insights**, reviews the cohort table by team, the agent calibration card (adoption-prediction accuracy 91%), and the cost-economics card ($84k estimated saved build time), then exports the summary for the all-hands.
 
 ---
 
-## 5. MVP scope
+## 4. Competitor Landscape
 
-### In scope
-- **Catalog / search (`/`)** — searchable catalog of components, services, libraries, and
-  templates; ranked result cards; filter by type / maturity / owning team; result count;
-  empty/no-results/loading/error states.
-- **Asset detail (`/asset/[id]`)** — owning team, maturity signal, docs link, repo link, usage
-  signals, description; and the explicit **fork / extend / build-new verdict** with "why this
-  verdict" reasoning (the differentiator).
-- **Registration (`/register`)** — low-friction manual entry form with inline validation, optional
-  repo-URL prefill, and a live preview card.
-- **Leadership dashboard (`/dashboard`)** — coverage %, reuse events, duplication candidates, basic
-  reuse metrics, most-reused assets table.
-- Web app on the **tenexity-design canon** (Worklist / Detail / Dashboard archetypes), shipping
-  `tokens.css` verbatim (brand `--brand: 214 100% 55%`), with NextAuth-over-Supabase auth.
+Every incumbent below starts from catalog completeness and treats reuse as emergent; none ships a first-class duplicate-prevention + reuse-recommendation workflow with adoption-rate ROI.
 
-### Explicitly out of scope (NOT this product)
-- **NOT a package registry** — we do not host, version, or serve artifacts like npm/PyPI/
-  Artifactory; we link to where they live.
-- **NOT CI/CD** — no builds, pipelines, or deployment.
-- **No deep code analysis** — no automated dependency graphing or build-time code inspection;
-  maturity/ownership are entered or lightly inferred, not deeply computed.
-- **No marketplace** — no cross-org or external/public sharing.
-- No issue tracking, code review, or chat — we link out to existing tools.
-- No scorecard/standards-governance engine, no self-service provisioning, no plugin framework
-  (these are the incumbents' commodity table-stakes we deliberately do not rebuild).
+| Product | URL | What it does | Reuse-relevant features | Gaps |
+|---|---|---|---|---|
+| **Backstage** (Spotify / CNCF) | https://backstage.io | Open-source framework for building internal developer portals; software catalog backed by YAML, self-hosted, plugin-based. 3,400+ orgs. | Entity model (services, libraries, APIs, resources, ML models); Software Templates for scaffolding; catalog-wide search/browse; ownership tracking; plugin ecosystem. | No built-in reuse recommendation or duplicate detection. Static registry, not an active assistant. Heavy config burden; reuse is a side-effect; no AI agent out of the box. |
+| **Cortex** | https://www.cortex.io | Commercial IDP / EngOps platform; Scorecards drive production-readiness and standards enforcement. | AI-assisted catalog import (Magellan); ownership and health scoring; Scorecards; self-service scaffolding/migrations; AI-assistant adoption tracking. | Reuse is implicit via standards, not explicit "find before you build." Duplicate detection is service-level aliasing, not asset/component-level. Value prop is reliability, not reuse ROI. |
+| **OpsLevel** | https://www.opslevel.com | Commercial IDP focused on service maturity and catalog completeness; 40+ integrations, custom component types. | AI-powered duplicate *service* detection (GPT o1 alias grouping); auto-generated service descriptions; maturity scorecards; self-service action buttons. | Duplicate detection limited to services/aliases, not libraries/templates/infra. No proactive reuse recommendation. No adoption/reuse-rate metrics. Primarily observability/maturity. |
+| **Port** | https://www.port.io | Commercial "Agentic SDLC Platform" with a dynamic catalog, workflow orchestration, and AI agents. No-code blueprint model. | Dynamic catalog auto-surfacing assets; flexible blueprints for any asset type; scorecards; AI agents for incident/workflow tasks; K8s/Terraform/GitHub/Jenkins integrations. | AI agents target incident response, not reuse discovery or duplicate flagging. Reuse recommendation is not native. Heavy platform scope can overwhelm reuse-focused teams. |
+| **Roadie** | https://roadie.io | Managed SaaS layer over open-source Backstage; removes self-hosting and adds Tech Insights, Scorecards, richer GitHub integration. | All Backstage catalog features + managed hosting; Scorecards/Tech Insights; dependency mapping; MCP server for AI queries; live data sync. | Same gap as Backstage: discovery is passive, not prescriptive. No "this already exists" alert. No reuse-ROI tracking. AI support is developer-configured, not built-in. |
+| **Bit.dev** | https://bit.dev | Component registry and build system for UI/composable software; source-first, versioned, installable like packages. | Registry of 60,000+ components; per-component versioning; MCP server for Cursor/Copilot; AI generates boilerplate/tests/docs; reuse across mono/multi-repos; Bit Cloud analytics. | Narrow to JS/TS code components — no services, APIs, infra, or pipelines. No cross-team duplicate detection or adoption-rate reporting. Developer-operated; little platform-team visibility. |
 
 ---
 
-## 6. Features (mapped to the 4 screens/routes)
+## 5. Solution Approach & MVP Scope
 
-| Route | Archetype | Features |
-|---|---|---|
-| `/` Catalog search worklist | Catalog + Worklist (Zone 2) | `AppShell` + sidebar nav; `AppActionHeader` with **"Register asset"** primary button; `SearchSuggest` searchbox (`role=searchbox`, placeholder **"Search reusable assets"**); filter chips (type, maturity, team) with URL state; tab strip with count chips (All / Components / Services / Libraries / Templates); ranked result cards (`data-testid="asset-card"`) each with name, `CategoryLabel` (type), owning team, `StatusPill` maturity badge, reuse-fit `ConfidencePill`; result count text; loading / empty / no-results / error states. No-results offers **"Register this as a new asset"** → `/register?name={query}`. |
-| `/asset/[id]` Asset detail | Record Detail + Scorecard + Decision Tree (Zone 3) | `PageHeader` (`<h1>` asset name + `StatusPill` maturity badge); context rail (owning-team `Avatar`+name, repo link, docs link, last-updated, dependents/usage count); **`ReuseVerdict` recommendation card** (`data-testid="reuse-recommendation"`) showing **fork / extend / build-new** verdict + one-line rationale + "Why this recommendation?" reveal; description / README body; mono package id & version; tags; not-found and degraded-data ("Needs attribution") states. |
-| `/register` Register form | Record Editor + Field Mapper (Zone 3, create mode) | `PageHeader`; fields name, type select, owner, repo URL, docs URL, maturity select, description, tags; optional repo-prefill input; live `asset-card` preview; inline per-field validation (required: name, type, owner, maturity, repo); **"Register asset"** submit `Button`; submitting / success (toast + redirect to new `/asset/[id]`) / error (preserve values + Retry) states. |
-| `/dashboard` Reuse metrics | Dashboard + Scorecard + Cohort (Zone 1 / Zone 6) | `AppShell`; pulse strip of `MetricCard`s (total assets, reuse events, duplication candidates, coverage %) with `.tabular` values + sparklines; **most-reused assets** `DataTable`; **duplication candidates** panel; time-range selector; click-through to filtered catalog / asset detail; loading / cold-start-empty / error states. |
+**Chosen path: Path B — Reuse-First Registry** (asset-centric: Register → Score → AI Recommend → Track). We reject Path A (general Backstage-style catalog) because reuse there is a side-effect of visibility with no differentiation; Path B gives a crisp, measurable value proposition (stop duplicate builds, quantify reuse ROI) and a smaller, faster MVP.
 
-Persistent left/top nav (`AppShell`) links **Catalog (`/`)**, **Register (`/register`)**,
-**Dashboard (`/dashboard`)**. Asset cards and metric rows click through into detail / filtered catalog.
+**MVP boundary — in scope:** a read/write web catalog (register, search, browse, asset detail); a structured metadata schema (name, type, owner team, version, status, usage count, health signals, tags); a reuse-readiness health score from automated signals; the Scout AI agent for duplicate detection on registration, reuse recommendation on search, and draft metadata fill; a Platform Admin worklist (pending submissions, stale assets, flagged duplicates); lightweight adoption tracking ("I used this" + import/dependency detection); and read integrations from GitHub and package registries to auto-populate version/usage data. Bootstrap with a curated seed of the 20–30 most-reused internal assets to beat the cold-start problem.
+
+**Deferred (not MVP):** full SDLC/IDE/PR-gate integration; cross-service dependency-graph visualization; automated deprecation workflows with consumer notifications; cost attribution / chargeback; multi-tenant federated catalogs across business units; a CLI (fast-follow).
+
+**Design canon (binding):** the app follows the canonical Tenexity **7-zone application archetype** — Dashboard (Sense) → Worklist/Catalog (Triage) → Detail (Resolve) → Collaboration (Discuss) → Agent Console (Govern) → Insights (Learn) → Admin (Configure). It ships the `tenexity-design` **`tokens.css` verbatim** as the base of `globals.css`; the served CSS MUST contain the literal string `--brand: 214 100% 55%` (Tenexity Blue #1A7BFF). No hard-coded hex — only Tailwind theme keys or `hsl(var(--token))`.
 
 ---
 
-## 7. Non-functional requirements (NFRs)
+## 6. Features
 
-- **Performance — time-to-discover < 2 min.** Median time to answer "does an X exist?" must drop to
-  under 2 minutes. Search results render fast (skeletons while fetching; searchbox stays
-  interactive); result region uses `aria-live="polite"` so counts are announced; navigation to
-  detail is immediate.
-- **Accessibility — WCAG 2.1 AA.** Search field is `role=searchbox` with accessible name
-  (`aria-label="Search reusable assets"` matching the visible placeholder); results region is an
-  `aria-live="polite"` `role=list`/`role=listitem`. **Full keyboard navigation:** Tab reaches
-  searchbox → filter chips → each result card (focusable links/buttons, `Enter`/`Space`
-  activates); arrow / J-K movement between cards; no keyboard traps. **Focus management:** DOM order
-  = visual order; on navigating to `/asset/[id]` focus moves to the page `<h1>`; on validation error
-  focus jumps to the first invalid field; modals (destructive confirms only) trap and restore focus.
-  Each card has an accessible name = name + type + maturity; the reuse-recommendation card carries
-  `data-testid="reuse-recommendation"` and an accessible label announcing the verdict
-  (`aria-label="Recommendation: extend"`). Maturity/verdict convey state via **text + icon, not
-  color alone**. Every form field has an associated `<label>`; required fields `aria-required` +
-  visible marker; errors linked via `aria-describedby`. One `<h1>` per route; `nav`, `main`,
-  `search` landmarks; skip-to-content link. Loaders honor `prefers-reduced-motion`; toasts surfaced
-  via `aria-live`.
-- **Security / auth.** NextAuth-over-Supabase authentication (Credentials + Supabase user lookup);
-  `middleware.ts` route protection; role/scope guard for curation/admin actions; admin vs anon
-  Supabase clients (no service-role key on the client). All routes require auth.
-- **Brand / design.** Must use the **tenexity-design tokens**; the served CSS must contain the
-  literal token **`--brand: 214 100% 55%`**. All color referenced through tokens
-  (`hsl(var(--brand))` / canon Tailwind theme keys) — **never hard-coded hex**. Status colors come
-  from `--success` / `--warning` / `--destructive` only. An app that restyles the brand fails the
-  verification gate. Text contrast ≥ 4.5:1 body, ≥ 3:1 large text & UI borders.
+1. **Catalog browse / search** — A discovery surface with autofocused search, type tabs (All / Components / Libraries / Templates / Services) with count chips, filter bar (type, language, category, health, owner, adoption count), and a card/table toggle; results are ranked by reuse score with confidence pills on agent-ranked rows.
+2. **Asset Detail with health metadata** — A 3-column record (context rail, README/health scorecard center, Scout co-pilot rail) showing status, version, maintainer, adoption count, test/coverage/issue health, and a primary "Reuse this asset" action.
+3. **Register / Publish flow** — A 3-step wizard (metadata → source linking → ownership) with agent pre-fill of inferred fields, save-draft at every step, and a "Submit for review" that sets Pending Review status.
+4. **AI duplicate-detection & reuse recommendations** — On registration, Scout embeds the description/tags and runs similarity search to flag likely duplicates with a confidence score; on search/project kickoff it returns ranked reuse candidates with health and owner contact.
+5. **Adoption tracking** — Every reuse event (install, fork, reference, or explicit "I used this") is recorded against the consuming team, feeding the reuse-rate metric and owner adoption trends.
+6. **Reuse Dashboard** — A Sense surface with a pulse strip (Total Assets, Adopted 30d, Reuse Rate %, Pending Reviews, Deprecation Alerts) each with delta + sparkline, Scout's daily brief, and an anomaly/next-action panel.
+7. **Duplicate-Review worklist** — An admin queue of agent-flagged duplicates/policy violations/stale assets with side-by-side diffs, similarity confidence pills, and Merge / Dismiss / Open-Both actions.
+8. **Insights / ROI** — Trend and ROI surface with time-range selector, goal-vs-actual cards, cohort table by team/language/type, agent calibration card, cost-economics (engineer-hours and dollars saved), and PDF export.
+9. **Admin** — Configuration for roles & permissions (Consumer/Owner/Admin), integrations (GitHub/GitLab, Slack, Jira), SLA tiers, notification rules, and taxonomy (categories/tags) management.
 
 ---
 
-## 8. Design guidance
+## 7. Design & UX Guidance
 
-Per DESIGNER, Reuse Registry presents as a **calm, light-first Tenexity operator tool**
-(Linear/Attio neighborhood): near-white `--background` canvas, `--raised` white cards on
-`--shadow-sm`, hairline `--border-subtle` dividers, with one disciplined accent — **Tenexity Blue
-`--brand: 214 100% 55%`** — reserved for primary actions, active nav, focus rings, and the
-reuse-recommendation callout. The "tell" is restraint: a single brand hue, the `.category-label`
-uppercase micro-label, tabular numerics on every metric, and semantic `--success/--warning/
---destructive` (never ad-hoc greens/reds) carrying maturity and recommendation meaning.
+**Archetypes chosen** (from `PATTERN_MATRIX.md`): **Dashboard** (Zone 1 pulse/brief/anomaly), **Catalog** (Zone 2 discovery + worklist), **Record Detail** (Zone 3 asset record with co-pilot), and the **Agent** woven across zones. Closest reference apps: Inventory (Dashboard + Worklist + Catalog) and Master Data (Catalog + Record Detail + Audit Journal). All use `AppShell`, `PageHeader`, `DataTable`, `StatusPill`, `MetricCard`.
 
-- **Palette (token names, zero raw hex):** surfaces `--background` / `--raised` / `--sunken` /
-  `--popover`; text hierarchy `--text-primary` / `--text-secondary` / `--text-tertiary`; borders
-  `--border-subtle` / `--border-default` / `--ring`; brand `--brand` / `--brand-foreground` /
-  `--brand-soft` / `--brand-deep`. Maturity & verdict map onto status tokens: **Mature/Reuse** =
-  `--success` on `--success-soft`; **Beta/Extend** = `--warning` on `--warning-soft`;
-  **Experimental/Deprecated/Build-new** = `--destructive`/`--danger` on `--danger-soft`. Reuse-fit
-  uses the `--conf-exact … --conf-none` confidence cascade. Dashboard charts use the `--viz-1…7`
-  ramp (`--viz-1` = brand for the primary series). AI-derived/unconfirmed verdicts wash with
-  `.ai-tint` / `.agent-at-work` (the Tenexity "agent in the work" signature).
-- **Typography:** `--font-sans` = **Hanken Grotesk** for all UI; `--font-display` = **Georgia
-  serif** (`.font-display`, 700, -0.015em) for editorial moments (asset detail title, dashboard
-  daily-brief headline); `--font-mono` = **JetBrains Mono** for package ids / versions / repo slug /
-  install snippet. `.tabular` on every number column; `.category-label` (11px, 500, 0.12em,
-  UPPERCASE) labels each card facet — the single most recognizable Tenexity micro-pattern.
-- **Layout / app shell:** the canonical Tenexity **AppShell** — persistent left sidebar nav
-  (active item = `--sidebar-accent` bg + `--sidebar-accent-foreground` text + brand left-edge
-  indicator) + `PageHeader`/`AppActionHeader` (H1 + subtitle + right-aligned `--brand` CTA) +
-  card/table body, light-first, with a free dark mode via the `.dark` token block.
-- **Archetypes (Tenexity canon):** **Worklist** for the catalog/search surface (Zone 2 — big search
-  input, filter+sort bar, tab strip with count chips, result-card grid or `DataTable`, keyboard-first
-  J/K + Enter); **Detail** for the asset page (Zone 3 — 3-column: context left rail, primary work
-  center, agent co-pilot right rail; sticky bottom action bar with primary "Reuse this"); and
-  **Dashboard** for the leadership reuse-metrics view (Zone 1 — pulse strip of `MetricCard`s, daily
-  brief card, duplication panel, trend tiles).
-- **Signature component — the fork/extend/build-new callout:** a `--raised` panel, `--radius-lg`,
-  **left accent bar colored by verdict** (`--success` reuse/extend, `--warning` extend-with-care/fork,
-  `--destructive` build-new), verdict chip + plain-English rationale, signal evidence (maturity,
-  owner, freshness, fit), a "Why this recommendation?" reveal, and a `--brand` primary action at the
-  foot. This is the one place brand identity and status semantics meet — the most considered
-  component on the page.
+**Brand tokens:** `tokens.css` ships verbatim. Key tokens — `--brand: 214 100% 55%` (primary actions, sidebar-active, links, focus rings), `--brand-soft: 214 100% 95%` (hover halos, AI-tint surfaces, selected rows), `--brand-deep` (pressed states). Health uses `--success` (Active/Healthy), `--warning` (Stale/Needs review), `--destructive`/`--danger` (Deprecated) — always paired with a text label, never color-only. Dark mode flips automatically (`--brand` → `214 100% 65%`); never override.
+
+**Typography:** Hanken Grotesk (`font-sans`) for all UI copy; Georgia (`font-display`) for daily-brief headlines and KPI numerics; JetBrains Mono (`font-mono`) for asset IDs, versions, and package names. `.tabular` (tabular-nums) on all count/version/date columns and KPI tiles to prevent layout shift.
+
+**Component grammar:** 240px fixed left sidebar with `--sidebar-accent` active pattern and `.category-label` section separators; `PageHeader` with title + subtitle + primary/ghost actions + 280px search; cards `bg-raised rounded-lg shadow-sm border-border-subtle p-5`; `DataTable` rows at 44px (compact 32px), subtle zebra, `.ai-tint` on agent-suggested rows; round-pill `StatusPill`; a 340px collapsible co-pilot side-panel (`.surface-ink` header) with Summarize / Suggest / Act / Ask tabs and `.agent-at-work` shimmer while processing. Signature moment: a compound asset-health chip (health state + reuse-count bubble on the confidence cascade) with a 90-day trend sparkline popover.
+
+**Screen inventory mapped to the 7 zones:**
+
+- **Zone 1 — Reuse Dashboard (Sense):** pulse strip, daily brief, anomaly/next-action panel, at-risk strip.
+- **Zone 2 — Catalog / Browse & Search (Triage):** search, type tabs, filter bar, card/table grid, saved-views rail, quick-peek panel. **Zone 2 variant — Duplicate-Review Queue** (admin worklist).
+- **Zone 3 — Asset Detail (Resolve):** 3-column record + Scout co-pilot. **Detail variant — Register/Publish wizard** (3 steps).
+- **Zone 4 — Collaboration (Discuss):** asset comment/notification threads (deferred-light; thread surface used by merge/deprecation notices).
+- **Zone 5 — Agent Console (Govern):** Mission / Playbooks / Autonomy / Live Feed / Approval / History for Scout.
+- **Zone 6 — Insights / Reuse ROI (Learn):** goal-vs-actual, cohort table, calibration, cost-economics, export.
+- **Zone 7 — Admin / Settings (Configure):** roles, integrations, SLA tiers, notifications, taxonomy, data dictionary.
+
+---
+
+## 8. Primary Happy-Flow Click-Path
+
+This is the canonical end-to-end path the Stage-3 Playwright test verifies (Dashboard → Browse Catalog → search "auth" → first result → Asset Detail → Reuse this asset → Confirm adoption). Each step states the action, the selector target, and the expected visible result.
+
+1. **Land on the Reuse Dashboard.** Navigate to `/reuse-registry`. Expected: Reuse Dashboard loads with the pulse strip showing at least 4 metric cards and a daily brief card with agent-authored text. `data-testid="reuse-dashboard"` is present in the DOM.
+
+2. **Click "Browse Catalog" on the Dashboard.** Click the button with `data-testid="browse-catalog-cta"` (in the anomaly/next-action panel or the nav). Expected: navigates to `/reuse-registry/catalog`. The Catalog screen loads with the search input focused (`data-testid="catalog-search-input"`) and the All tab active.
+
+3. **Type "auth" in the catalog search box.** Fill `data-testid="catalog-search-input"` with the string `auth`. Expected: within 500ms a results list appears with `data-testid="catalog-results"` containing at least one asset card. A live-region announcement reads "N results for auth."
+
+4. **Click the first result card.** Click `data-testid="catalog-result-card-0"` (the first card in the results list). Expected: navigates to `/reuse-registry/assets/{id}`. The Asset Detail screen loads with the asset name in an `<h1>` and `data-testid="asset-detail"` present. The co-pilot right rail is visible with `data-testid="copilot-panel"`.
+
+5. **Read the agent health summary (Summarize tab is default-open).** Assert `data-testid="copilot-summarize-tab"` has `aria-selected="true"` and that `data-testid="copilot-summary-content"` contains visible text (non-empty). Expected: at least one bullet of plain-English health summary is displayed.
+
+6. **Click "Reuse this asset" in the center column.** Click `data-testid="reuse-asset-btn"` (the primary action button in the center work area). Expected: a confirmation drawer opens (`data-testid="reuse-confirmation-drawer"`) containing: an install command code block (`data-testid="install-command"`), a link to documentation (`data-testid="docs-link"`), and a "Confirm adoption" button (`data-testid="confirm-adoption-btn"`).
+
+7. **Click "Confirm adoption" in the drawer.** Click `data-testid="confirm-adoption-btn"`. Expected: the drawer closes, a success toast appears (`data-testid="adoption-success-toast"`) with text "Asset adopted. It's been logged to your team's reuse record." The Asset Detail adoption count increments by 1 (optimistic UI update visible within 300ms).
+
+---
+
+## 9. Non-Functional Requirements (NFRs)
+
+- **Performance:** Catalog search returns results within **500ms** (p95) for the seeded registry, surfacing a results list within the same interaction; median time-to-find an asset (search → detail) is under **90 seconds**. Async asset fetches always render a loading skeleton; no blank voids.
+- **Accessibility:** WCAG **AA** throughout — body text contrast ≥4.5:1, large text ≥3:1, achieved via the Tenexity token scale (never raw hex). Full keyboard navigation: Catalog arrow-key card traversal (`Enter` opens, `Space` quick-peeks, `Escape` closes); Asset Detail tab order left rail → center → co-pilot; wizard step autofocus. ARIA: `role="grid"`/`role="row"`, `StatusPill` and `ConfidencePill` carry text `aria-label`s (never color-only), search results `aria-live="polite"` announces "N results for auth", co-pilot follows the ARIA tabs pattern. Skip-to-content link at page top. Min 44×44px touch targets.
+- **Security / authz:** Role-based access with three roles — **consumer** (browse, search, adopt), **owner** (publish, manage own assets), **admin** (approve submissions, run duplicate review, configure). Approval and merge/deprecate actions are admin-gated. Internal-only visibility by default; asset-level visibility controls deferred. Permission-denied states render "You don't have access to this asset. Request access from the owner."
+- **Observability:** Every adoption event, registration, agent flag, and admin action is logged with timestamp and actor for the Insights/ROI surface and audit journal; agent actions appear in Scout's Live Feed with confidence and reasoning trace.
+- **Data model notes:** Asset entity = `{ id, name, type (component|library|template|service|infra), description, owner_team, maintainer, version, status (active|deprecated|experimental|pending), tags[], category, repo_url, package_name, license, health (tests, coverage, open_issues, last_commit, score), adoption_count, sla_tier, created_at, updated_at }`. Adoption event = `{ asset_id, consuming_team, actor, method (install|fork|reference|manual), created_at }`. Duplicate flag = `{ asset_a, asset_b, similarity_score, agent_recommendation, status }`.
 
 ---
 
 ## Acceptance Criteria
 
-Scenarios in Given / When / Then form, each with a **Verification** line. These drive the Stage-3
-gate; selectors are the contract from the click-path in §3.
+The following acceptance criteria are written in Given / When / Then form, each with a verification method.
 
-### AC-1 — Search → result → verdict happy path *(PRIMARY gate)*
-- **Given** I am an authenticated IC engineer on `/` and the catalog contains a "Notifications
-  Service" asset,
-- **When** I type `notifications` into the searchbox (`role=searchbox`, placeholder/aria-label
-  "Search reusable assets") and results load, **and** I click the first result card
-  (`data-testid="asset-card"`),
-- **Then** I land on a detail route matching `/asset/[id]`, the page `<h1>` is the asset name, the
-  owning team and a maturity `StatusPill` are shown, docs and repo links are present, and a
-  `data-testid="reuse-recommendation"` card displays a non-empty verdict containing one of "Fork",
-  "Extend", or "Build new" plus a reasoning line.
-- **Verification:** Playwright — visit `/`; assert `role=searchbox` with name "Search reusable
-  assets" and "Register asset" header action; fill `notifications`; assert ≥1 `data-testid="asset-card"`
-  and a result count; click first card; assert URL matches `/asset/`; assert `<h1>` text, owning-team
-  text, `StatusPill`, docs link, repo link; assert `data-testid="reuse-recommendation"` text matches
-  `/Fork|Extend|Build new/` and is non-empty.
+1. **Search returns ranked results.**
+   **Given** a seeded catalog containing at least one asset tagged for auth, **When** a consumer types `auth` into `data-testid="catalog-search-input"`, **Then** `data-testid="catalog-results"` renders at least one asset card within 500ms and a live region announces "N results for auth."
+   **Verification:** Playwright step — fill search, assert results container non-empty and `aria-live` text matches `/results for auth/`.
 
-### AC-2 — Register a new asset
-- **Given** I am an authenticated tech lead on `/register` with a blank form,
-- **When** I fill name, type, owning team, repo URL, docs URL, maturity, and description, and click
-  the **"Register asset"** submit button,
-- **Then** the asset is created, I see a success state, I am redirected to the new `/asset/[id]`, and
-  the asset is immediately findable in search.
-- **Verification:** Playwright — navigate via "Register asset" header CTA to `/register`; fill all
-  required fields; assert submit disabled while invalid and enabled when valid; submit; assert
-  redirect to `/asset/[id]` and that the new asset name appears; search the name on `/` and assert a
-  matching `data-testid="asset-card"`.
+2. **Asset Detail surfaces health metadata.**
+   **Given** an asset exists with health signals, **When** a consumer opens its Asset Detail page, **Then** the page shows the asset name in an `<h1>`, a `StatusPill`, version, maintainer, adoption count, and a health scorecard (tests, coverage, open issues, last commit).
+   **Verification:** UI assertion — `data-testid="asset-detail"` present; health scorecard fields visible and non-empty.
 
-### AC-3 — Leadership dashboard
-- **Given** I am authenticated and the catalog has registered assets and reuse events,
-- **When** I navigate to `/dashboard`,
-- **Then** I see a pulse strip of `MetricCard`s (total assets, reuse events, duplication candidates,
-  coverage %), a most-reused-assets table, and a duplication-candidates panel, and clicking a metric
-  or row drills into the filtered catalog or an asset detail.
-- **Verification:** Playwright — visit `/dashboard`; assert ≥4 `MetricCard`s with numeric values;
-  assert the most-reused table renders rows; assert the duplication panel renders; click a row and
-  assert navigation to a filtered `/?filter=` or `/asset/[id]` route.
+3. **Reuse / adopt flow logs an adoption.**
+   **Given** a consumer is on an Asset Detail page, **When** they click `data-testid="reuse-asset-btn"`, see the confirmation drawer, and click `data-testid="confirm-adoption-btn"`, **Then** a success toast appears and the adoption count increments by 1 within 300ms.
+   **Verification:** Playwright step — assert `data-testid="adoption-success-toast"` and that the count value increased; API check that an adoption event was persisted.
 
-### AC-4 — Empty / no-results state
-- **Given** I am on `/` and search for a capability with zero matches,
-- **When** the query returns no results,
-- **Then** I see "No assets match '{query}'." and a **"Register this as a new asset"** CTA linking to
-  `/register?name={query}`, and the typed query is preserved.
-- **Verification:** Playwright — type a known-absent query (e.g. `zzznomatch`); assert no-results
-  message contains the query; assert a link/CTA to `/register?name=zzznomatch`. Cold-start dashboard:
-  with no assets, assert "No assets registered yet." + "Register the first asset" CTA.
+4. **Register asset enters review.**
+   **Given** an owner completes the 3-step Register wizard with valid metadata, source, and ownership, **When** they click "Submit for review," **Then** the asset is created with status `pending` and a success confirmation links to its detail page.
+   **Verification:** API check — POST creates asset with `status="pending"`; UI assertion of the success message.
 
-### AC-5 — Accessibility keyboard path
-- **Given** I am on `/` using only the keyboard,
-- **When** I Tab through the page and press Enter on a focused result card,
-- **Then** focus reaches the searchbox → filter chips → each result card in DOM order matching visual
-  order, the focused card activates on Enter/Space, I navigate to `/asset/[id]`, focus moves to the
-  page `<h1>`, and there are no keyboard traps; maturity and verdict are distinguishable without
-  relying on color (text + icon).
-- **Verification:** Playwright/axe — assert `role=searchbox` accessible name, `aria-live="polite"`
-  results region, `role=list`/`role=listitem`; Tab-order assertion search → chips → cards; activate
-  first card via keyboard; assert focus on `<h1>` after navigation; assert skip-to-content link and
-  single `<h1>`; run axe with zero serious/critical WCAG AA violations; assert the served CSS
-  contains the literal token `--brand: 214 100% 55%`.
+5. **Duplicate flag is detected and reviewable.**
+   **Given** a newly registered asset is highly similar to an existing one, **When** Scout runs duplicate detection, **Then** a duplicate flag with a similarity confidence score appears in the admin Duplicate-Review Queue with a merge recommendation and Merge / Dismiss / Open-Both actions.
+   **Verification:** API check that a duplicate flag record exists with `similarity_score`; UI assertion the queue item renders with a `ConfidencePill`.
+
+6. **Dashboard KPIs render.**
+   **Given** the registry has adoption and asset data, **When** a user loads the Reuse Dashboard, **Then** the pulse strip shows at least 4 metric cards (Total Assets, Adopted 30d, Reuse Rate %, Pending Reviews) each with a delta chip, plus an agent daily-brief card.
+   **Verification:** Playwright step — `data-testid="reuse-dashboard"` present; assert ≥4 metric cards and a non-empty brief.
+
+7. **Role-based access is enforced.**
+   **Given** a user with the consumer role, **When** they attempt to approve a pending asset or open the Admin settings, **Then** the action is blocked and a permission-denied state is shown; an admin performing the same action succeeds.
+   **Verification:** API check — approve endpoint returns 403 for consumer, 200 for admin; UI assertion of the permission-denied message for the consumer.
 
 ---
 
-## Out of scope
+## 11. Out of Scope
 
-- NOT a package registry — no hosting/versioning/serving of artifacts (npm/PyPI/Artifactory); we
-  link out to where they live.
-- NOT CI/CD — no builds, pipelines, or deployments.
-- No deep automated code analysis or build-time dependency graphing.
-- No cross-org or public marketplace / external sharing.
-- No issue tracking, code review, or chat (link out to existing tools).
-- No scorecard/standards-governance engine, no self-service provisioning, no plugin framework.
-- No deep live integrations in MVP (GitHub/GitLab auto-population is a fast-follow, not MVP scope).
+- Full SDLC integration: IDE plugins and PR-gate reuse checks.
+- Cross-service dependency-graph visualization.
+- Automated deprecation workflows with consumer notification cascades.
+- Cost attribution / chargeback for shared-asset usage.
+- Multi-tenant / federated catalogs across business units.
+- A CLI (web-first MVP; CLI is a fast-follow).
+- Asset-level confidentiality / fine-grained visibility controls (internal-only is sufficient for MVP).
+- Copy-paste "reuse" detection — MVP defines reuse as adoption at source (dependency, fork, template instantiation).
 
 ---
 
-## Ticket seeds
+## Ticket Seeds
 
-Buildable seed tickets for Stage 2 to expand (title + one-line scope). The phrase **ticket seeds**
-denotes this section.
+The following ticket seed list translates this PRD into 10–14 build-ready Stage-2 tickets; each ticket seed carries a short title, a one-line description, and a rough acceptance note.
 
-1. **Project scaffold with tenexity-design tokens** — Next.js App-Router app; ship
-   `skills/tenexity-design/tokens.css` verbatim as base of `globals.css` (must contain
-   `--brand: 214 100% 55%`); adapt the canon `tailwind.config.ts` theme block (content globs only);
-   `cn()` util.
-2. **AppShell + sidebar nav + PageHeader** — persistent shell with nav links Catalog (`/`),
-   Register (`/register`), Dashboard (`/dashboard`); active-item brand treatment; skip-to-content
-   link; `AppActionHeader` grammar.
-3. **Auth (NextAuth-over-Supabase)** — `lib/auth/config.ts` (Credentials + Supabase user lookup),
-   `middleware.ts` route protection, role/scope guard, admin + anon Supabase clients in
-   `lib/db/client.ts`.
-4. **Data model + migrations + seed** — assets table (id, name, slug, type, owning team, repo URL,
-   docs URL, maturity, description, tags, last-updated, dependents/usage) plus reuse-events and
-   duplication-candidates; `supabase/migrations/001_*.sql`; `seed` with a "Notifications Service"
-   asset for the happy-flow; `db:migrate` / `db:seed` npm scripts.
-5. **Catalog search page (`/`)** — `SearchSuggest` searchbox (`role=searchbox`, placeholder
-   "Search reusable assets"), ranked result cards (`data-testid="asset-card"`), result count,
-   filter chips + tab strip with URL state; loading / empty / no-results / error states; J/K + Enter
-   keyboard nav; `aria-live` results region.
-6. **Asset card + StatusPill + CategoryLabel + ConfidencePill primitives** — reusable card with
-   name, `CategoryLabel` type, owning team, maturity `StatusPill` (text+icon, color via status
-   tokens), reuse-fit `ConfidencePill` (`--conf-*` cascade).
-7. **Asset detail page (`/asset/[id]`)** — `PageHeader` `<h1>` + maturity `StatusPill`; context rail
-   (owning team avatar, repo link, docs link, last-updated, dependents); description/README body;
-   mono package id/version; not-found and "Needs attribution" degraded states; focus-to-`<h1>` on nav.
-8. **ReuseVerdict / reuse-recommendation component** — net-new signature primitive
-   (`data-testid="reuse-recommendation"`) rendering fork / extend / build-new verdict + reasoning +
-   "Why this recommendation?" reveal; left accent bar by verdict; `.ai-tint` when AI-derived; verdict
-   logic derived transparently from maturity + ownership + freshness + fit.
-9. **Register form (`/register`)** — fields (name, type, owner, repo URL, docs URL, maturity,
-   description, tags); inline validation (required: name, type, owner, maturity, repo); optional
-   repo-prefill; live `asset-card` preview; submit → create → redirect to new `/asset/[id]`;
-   `?name=` prefill support from no-results CTA.
-10. **API routes / data access for assets** — list/search (filter by type/maturity/team), get by id,
-    create; server-side search ranking; wired to Supabase.
-11. **Leadership dashboard (`/dashboard`)** — pulse strip of `MetricCard`s (total assets, reuse
-    events, duplication candidates, coverage %), most-reused `DataTable`, duplication-candidates
-    panel, time-range selector, cold-start empty state, click-through to filtered catalog.
-12. **Accessibility pass + axe** — WCAG AA: landmarks, single `<h1>`, focus management,
-    `aria-required`/`aria-describedby` on forms, color-not-only badges, `prefers-reduced-motion`;
-    wire axe into the test suite.
-13. **Playwright happy-flow + AC tests** — implement §3 click-path and AC-1…AC-5; assert served CSS
-    contains `--brand: 214 100% 55%`.
-14. **Seed content & search synonyms** — seed enough core assets (auth, notifications, payments,
-    feature flags) and basic synonym handling ("auth"/"login"/"SSO") so first searches succeed
-    (cold-start mitigation).
+1. **App shell + sidebar nav + tokens.css** — Scaffold `AppShell` with the 240px sidebar, 7-zone nav, and `tokens.css` shipped verbatim into `globals.css`. *Accept:* served CSS contains `--brand: 214 100% 55%`; nav renders all zones with active-state styling.
+2. **Catalog list + search** — Build the Catalog screen: search input (autofocus), type tabs with counts, filter bar, card/table toggle. *Accept:* typing `auth` returns ranked results in `data-testid="catalog-results"` within 500ms with a live-region count.
+3. **Asset Detail + health badge** — 3-column record with context rail, README/health scorecard, and compound health+reuse chip. *Accept:* `data-testid="asset-detail"`, `<h1>` name, `StatusPill`, and health fields visible.
+4. **Register asset flow** — 3-step publish wizard with save-draft and submit-for-review. *Accept:* valid submission creates a `pending` asset and shows the success link.
+5. **AI duplicate-detection service** — Embed description/tags and run similarity search on registration to produce flags with confidence scores. *Accept:* a near-duplicate registration creates a flag record with `similarity_score`.
+6. **Reuse recommendation card** — Scout co-pilot Suggest tab that returns 1–3 ranked reuse candidates with confidence pills and reasoning trace. *Accept:* recommendation card renders with `.ai-tint`/`ConfidencePill` and a "Why?" expand.
+7. **Adopt/Reuse confirmation flow** — "Reuse this asset" drawer with install command, docs link, and confirm action. *Accept:* confirming shows `data-testid="adoption-success-toast"` and increments the count by 1.
+8. **Reuse Dashboard KPIs** — Pulse strip (Total Assets, Adopted 30d, Reuse Rate %, Pending Reviews, Deprecation Alerts), daily brief, anomaly panel. *Accept:* ≥4 metric cards with deltas + sparklines and a non-empty agent brief.
+9. **Duplicate-Review worklist** — Admin queue with side-by-side diffs, similarity pills, and Merge / Dismiss / Open-Both. *Accept:* flagged pairs render with recommendation; merge marks the older asset deprecated.
+10. **Insights/ROI charts** — Time-range selector, goal-vs-actual cards, cohort table, calibration card, cost-economics, PDF export. *Accept:* charts render for ≥7d of data; export produces a summary.
+11. **Admin/roles** — Settings for roles & permissions, integrations, SLA tiers, notifications, taxonomy. *Accept:* role assignment persists; consumer cannot reach admin actions.
+12. **Seed data** — Curated 20–30 most-reused internal assets with health and adoption fixtures to beat the cold-start problem. *Accept:* catalog and dashboard render populated on fresh install.
+13. **Auth/RBAC** — Three roles (consumer / owner / admin) enforced on approve, merge/deprecate, and admin routes. *Accept:* approve endpoint returns 403 for consumer, 200 for admin.
+14. **Playwright happy-flow test** — Automate the Section 8 click-path (Dashboard → Browse Catalog → search "auth" → first result → Asset Detail → Reuse → Confirm adoption). *Accept:* all 7 steps pass against the seeded build.
